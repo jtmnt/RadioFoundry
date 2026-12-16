@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
 // The quadrature decoder (drivers/input/quadrature): clean turns, contact bounce, wobble around a detent, reversals,
-// missed samples, fast turns, the consumer's take, and a random walk with bounce against the true count
+// missed samples, fast turns, the consumer's take, and a random walk with bounce against the true count; quad_sample_b
+// for a knob resting at 00 and 01
 #include <stdio.h>
 #include <stdlib.h>
 #include "input/quadrature/quadrature.h"
@@ -63,6 +64,92 @@ static void legacy_b_edge(uint8_t ab)
 {
 	int a = (ab >> 1) & 1, b = ab & 1;
 	legacy_count += a == b ? -1 : 1;
+}
+
+// quad_sample_b on a knob resting where A is low (00 and 01)
+static void reset_a0(uint8_t ab)
+{
+	quad_init(&q, 2, QUAD_REST_A0, ab);
+}
+
+static void feed_a0(const uint8_t *s, int n)
+{
+	for (int i = 0; i < n; i++)
+		quad_sample_b(&q, s[i]);
+}
+
+// Clockwise clicks from 00: B rises; A rises, B falls with a bounce, A falls; B rises; A rises, B falls, A falls.
+// One detent a click, the bounce counted once, two steps a click on average
+static void test_rest_a0_clicks(void)
+{
+	static const uint8_t c1[] = { 1 }, c2[] = { 3, 2, 3, 2, 0 }, c4[] = { 3, 2, 0 };
+	reset_a0(0);
+	feed_a0(c1, 1);
+	CHECK(q.detents == 1);
+	feed_a0(c2, 5);
+	CHECK(q.detents == 2 && q.reversals == 2);
+	feed_a0(c1, 1);
+	CHECK(q.detents == 3);
+	feed_a0(c4, 3);
+	CHECK(q.detents == 4 && q.transitions == 10 && q.illegal == 0);
+}
+
+// Whole cycles both ways, and counterclockwise click by click: the detent comes when A falls, then when B falls. A
+// missed sample loses the click it fell in and nothing more
+static void test_rest_a0_turns(void)
+{
+	static const uint8_t cw[] = { 1, 3, 2, 0 }, ccw[] = { 2, 3, 1, 0 }, missed[] = { 2, 0 };
+	reset_a0(0);
+	for (int k = 0; k < 10; k++)
+		feed_a0(cw, 4);
+	CHECK(q.detents == 20);
+	for (int k = 0; k < 10; k++)
+		feed_a0(ccw, 4);
+	CHECK(q.detents == 0 && q.illegal == 0);
+	reset_a0(0);
+	feed_a0(ccw, 2);
+	CHECK(q.detents == 0);
+	feed_a0(ccw + 2, 1);
+	CHECK(q.detents == -1);
+	feed_a0(ccw + 3, 1);
+	CHECK(q.detents == -2);
+	reset_a0(1);
+	feed_a0(missed, 2);
+	CHECK(q.illegal == 1 && q.detents == 0);
+	feed_a0(cw, 4);
+	CHECK(q.detents == 2);
+}
+
+// The B steps crossed from Gray position 0 to position p: the clicks from the start
+static int b_steps_to(int p)
+{
+	int c = p >= 0 ? p / 4 : -((-p + 3) / 4), r = p - 4 * c;
+	return 2 * c + (r >= 1) + (r >= 3);
+}
+
+// Random walks with bounce of the changing line: at every rest state the total is the clicks from the start
+static void test_rest_a0_random_walk(void)
+{
+	srand(2501);
+	for (int run = 0; run < 50; run++) {
+		reset_a0(0);
+		int p = 0, bad = 0;
+		for (int i = 0; i < 600; i++) {
+			int dir = (rand() % 3) == 0 ? -1 : 1;
+			if (run & 1)
+				dir = -dir;
+			uint8_t from = gray[p & 3], to = gray[(p + dir) & 3];
+			for (int k = rand() % 4; k > 0; k--) {
+				quad_sample_b(&q, to);
+				quad_sample_b(&q, from);
+			}
+			quad_sample_b(&q, to);
+			p += dir;
+			if (!(to & 2u))
+				bad += q.detents != b_steps_to(p);
+		}
+		CHECK(bad == 0 && q.illegal == 0);
+	}
 }
 
 int main(void)
@@ -221,6 +308,10 @@ int main(void)
 	sample(gray[1], 1);
 	sample(gray[2], 1);
 	CHECK(q.detents == 1 && events == 1);
+
+	test_rest_a0_clicks();
+	test_rest_a0_turns();
+	test_rest_a0_random_walk();
 
 	if (failures) {
 		printf("quadratureTest: %d of %d checks failed\n", failures, checks);

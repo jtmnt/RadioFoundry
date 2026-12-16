@@ -54,6 +54,32 @@ int8_t quad_sample(quad_dec_t *q, uint8_t ab)
 	return d;
 }
 
+int8_t quad_sample_b(quad_dec_t *q, uint8_t ab)
+{
+	ab &= 3u;
+	uint8_t was = q->ab;
+	int8_t s = step_table[(was << 2) | ab];
+	q->ab = ab;
+	if (s == 0)
+		return 0;
+	if (s == ILL) {
+		q->illegal++;
+		return 0;
+	}
+	q->transitions++;
+	if (q->last_step != 0 && s != q->last_step)
+		q->reversals++;
+	q->last_step = s;
+	if (((was ^ ab) & 1u) && q->acc > -8 && q->acc < 8)
+		q->acc = (int8_t)(q->acc + s);
+	if (!(q->rest & (1u << ab)))
+		return 0;
+	int8_t d = q->acc;
+	q->acc = 0;
+	q->detents += d;
+	return d;
+}
+
 int8_t quad_take(const quad_dec_t *q, int32_t *taken)
 {
 	int32_t n = q->detents - *taken;

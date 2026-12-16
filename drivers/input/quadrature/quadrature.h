@@ -22,6 +22,7 @@
 #define QUAD_REST_EQUAL	0x09u	// two steps per detent, resting where A == B (00 and 11)
 #define QUAD_REST_DIFFER	0x06u	// two steps per detent, resting where A != B (01 and 10)
 #define QUAD_REST_11	0x08u	// four steps per detent, resting at 11 (both lines released, with pull-ups)
+#define QUAD_REST_A0	0x03u	// quad_sample_b: resting where A is low (00 and 01)
 
 typedef struct {
 	uint8_t ab;		// the last sample (QUAD_AB)
@@ -40,6 +41,12 @@ void quad_init(quad_dec_t *q, uint8_t steps, uint8_t rest, uint8_t ab);
 // One sample of both lines; returns the detents it completed (-1, 0 or +1). Safe to call from an interrupt; with a
 // single writer the counters can be read from anywhere (32-bit reads)
 int8_t quad_sample(quad_dec_t *q, uint8_t ab);
+// The same for a knob whose detents rest at two adjacent states (QUAD_REST_A0), so one click is one step and the next
+// three: no fixed number of steps makes a detent. Each step of B (the low bit of QUAD_AB) is a detent, in the table's
+// direction; steps of A only lead to the next rest state. B's steps are summed and the sum is reported at a rest state,
+// so bounce of B while A is away from rest counts once. quad_init's steps is not used; the counters are kept as
+// quad_sample keeps them. Returns the detents it added (0 away from a rest state)
+int8_t quad_sample_b(quad_dec_t *q, uint8_t ab);
 // For the consumer (another task): detents since the last call, clamped to -127..127; what doesn't fit stays for the
 // next call, nothing is dropped. *taken is the consumer's own copy of the total it has taken so far
 int8_t quad_take(const quad_dec_t *q, int32_t *taken);
