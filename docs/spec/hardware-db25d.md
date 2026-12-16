@@ -579,6 +579,33 @@ inbound burst against the outbound (burst start from the sync correlation, alone
 | 4 (before the four-batch RF driver) | +0.166 ms | 142 |
 | 6 | +0.000 ms median, -0.006 ms mean | 136, all decoded |
 
+### 4.5a DMR microphone level
+
+The microphone reaches two inputs: the main chip's (FM, 4.4; its gain is the chip's register 0x7D) and the HR_C7000's
+microphone ADC (DMR, 4.5). That ADC carries nothing else on this board: FM takes the main chip's input, APRS
+transmit zeroes the HR_C7000's microphone in the mix (4.9), and VOX is not built (no `mic_level`). Its gain register
+GCR_ADCL therefore sets the DMR level alone.
+
+Measured on an RT73 (a DB25-D PRO of the D64 batch, FD6818, hand mic) with GCR_ADCL 11 dB and no PCM gain, an over on
+a talkgroup decoded at the network (rms of speech): -47.9 dBFS at mic gain step 5, -43.9 dBFS at step 8; another
+radio of the owner's on the same path -16 to -22 dBFS (2026-12-16). The step acted as built (+2 dB a step, on the
+PCM); the level was lost before it, about 28 dB of it.
+
+| Item | Value |
+|---|---|
+| GCR_ADCL | `DB25D_MIC_GAIN_DB` 25 dB (14 dB over the 11 dB of the other HR_C7000 boards), at init and every DMR entry |
+| PCM gain at step 5 | `DB25D_MIC_PCM_DB` 14 dB (`hal_radio_t.mic_pcm_db`, through the core's peak limiter, [radio-features.md](radio-features.md) 3.6) |
+| Mic gain steps | 0..10 give 4..24 dB on the PCM, 2 dB a step; every step is inside the limiter's table (up to 24 dB). The analogue gain doesn't follow the step |
+| Expected | the measured -47.9 dBFS plus 28 dB: about -20 dBFS at step 5 (not yet measured on air) |
+| Build override | `make BOARD=db25d DB25D_MIC_GAIN_DB=n DB25D_MIC_PCM_DB=n` |
+
+The split: the analogue gain lifts the speech over the ADC's own noise, and the digital gain, behind the limiter,
+gives the setting room on both sides. The analogue part can clip in the ADC, where the limiter can't help: at the
+measured level speech peaks sit roughly 30 dB under full scale at the ADC, so 14 dB more leaves about 16 dB, and a
+loud voice close to the mic about 5 dB (estimates from the network level, not measured at the ADC). The debug link
+tells: `voice.tx_mic_peak` is the ADC's largest sample before the PCM gain (near 32767 = the analogue gain is too
+high), `voice.tx_mic_low_db` under `voice.mic_pcm_db` means the limiter cut.
+
 ### 4.6 Frequency reference: the modem's bias
 
 On the owner's radio both receive and transmit read 23 ppm low (10.6 kHz near 461 MHz) and DAC C changes nothing. The

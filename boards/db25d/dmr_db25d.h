@@ -9,7 +9,17 @@
 #include "config.h"
 #include "modem/hrc7000/hrc7000.h"
 
-#define DB25D_MIC_GAIN_DB	11u	// GCR_ADCL at init, as the other HR_C7000 boards. The stock digital channel uses a setting, 0 dB by default
+// The DMR microphone's gain (hardware-db25d.md 4.5a). The HR_C7000's microphone ADC carries only the DMR mic on this
+// board (FM takes the main chip's own microphone input), so GCR_ADCL sets the DMR level alone. DB25D_MIC_GAIN_DB:
+// GCR_ADCL, 0..42 dB, at init and at every DMR entry. DB25D_MIC_PCM_DB: the digital gain at mic gain step 5
+// (hal_radio_t.mic_pcm_db, through the core's peak limiter); the step adds -10..+10 dB to it. Both can be set at build
+// time (make DB25D_MIC_GAIN_DB=n, DB25D_MIC_PCM_DB=n)
+#ifndef DB25D_MIC_GAIN_DB
+#define DB25D_MIC_GAIN_DB	25u
+#endif
+#ifndef DB25D_MIC_PCM_DB
+#define DB25D_MIC_PCM_DB	14
+#endif
 
 // DMR transmit (make DB25D_DMR_TX=1, with CONFIG_DMR; hardware-db25d.md 4.5): off until it has been checked on air
 #ifndef DB25D_DMR_TX

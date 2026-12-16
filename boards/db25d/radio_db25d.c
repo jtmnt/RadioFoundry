@@ -1005,6 +1005,7 @@ void db25d_radio_diag(db25d_radio_diag_t *d)
 }
 
 const hal_radio_t db25d_radio = {
+	.mic_pcm_db = DB25D_MIC_PCM_DB,	// the DMR mic's digital gain (dmr_db25d.h)
 	.init = init,
 	.set_mode = set_mode,
 	.rx = rx,

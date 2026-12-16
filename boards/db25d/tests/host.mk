@@ -16,6 +16,13 @@ TESTS   += bootDb25dTest
 bootDb25dTest: $(HERE)bootDb25dTest.c $(ROOT)/boot/db25d/boot.c $(ROOT)/boot/hrc7000/stage.c
 	$(CC) $(CFLAGS) -Wshadow -o $@ $<
 
-run-boards:: db25dCalTest bootDb25dTest
+# The DMR microphone gain with each mic gain step (dmr_db25d.h, core/radio/mic_gain.c)
+TESTS   += db25dMicGainTest
+db25dMicGainTest: $(HERE)db25dMicGainTest.c $(CORE)/radio/mic_gain.c $(HERE)../dmr_db25d.h $(CORE)/radio/mic_gain.h \
+		$(CORE)/dsp/miclimit.h $(ROOT)/hal/hal_radio.h
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -I$(ROOT)/platform/hrc7000 -I$(dir $<).. -Wshadow -DCONFIG_IMBE=0 -o $@ $(filter %.c,$^)
+
+run-boards:: db25dCalTest bootDb25dTest db25dMicGainTest
 	./db25dCalTest
 	./bootDb25dTest
+	./db25dMicGainTest

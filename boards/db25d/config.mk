@@ -54,6 +54,15 @@ DB25D_TX_CENTER ?=
 ifneq ($(DB25D_TX_CENTER),)
 MCU_DEFS += -DDB25D_TX_CENTER_OVERRIDE=$(DB25D_TX_CENTER)
 endif
+# DMR microphone gain (dmr_db25d.h, hardware-db25d.md 4.5a): make BOARD=db25d DB25D_MIC_GAIN_DB=n sets the HR_C7000
+# microphone ADC's analogue gain (0-42 dB), DB25D_MIC_PCM_DB=n the digital gain at mic gain step 5. Unset: the
+# defaults in dmr_db25d.h
+ifneq ($(DB25D_MIC_GAIN_DB),)
+MCU_DEFS += -DDB25D_MIC_GAIN_DB=$(DB25D_MIC_GAIN_DB)u
+endif
+ifneq ($(DB25D_MIC_PCM_DB),)
+MCU_DEFS += -DDB25D_MIC_PCM_DB=$(DB25D_MIC_PCM_DB)
+endif
 # APRS AFSK's tone level (radio_db25d.c, hardware-db25d.md 4.9): make BOARD=db25d DB25D_AFSK_AMP=n sets the PCM amplitude
 # per level step for a bench sweep. Unset: the bench-set default
 ifneq ($(DB25D_AFSK_AMP),)
