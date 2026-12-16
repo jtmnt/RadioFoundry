@@ -12,6 +12,7 @@
 // plugged in (drivers/input/plugptt, 3.3). The serial gate arms PTA9 the same way: a line held low from power-on (by a
 // mic or cable, or after reading high while it settled) never keys. A press is a fall from an idle high.
 #include "db25d.h"
+#include "rfchip_db25d.h"
 #include "config.h"
 #include "pins.h"
 #include "platform.h"
@@ -60,12 +61,15 @@ static plug_ptt_t mic_ptt;	// PTC11 rests low with no mic
 static uint8_t mic_levels;
 static uint16_t a9_changes, c11_changes;
 
-// Encoder: both lines on both edges into the table decoder, two steps per detent resting where A == B (as on the
-// other HR_C7000 boards). PTB8 goes in as A and PTB5 as B: the other way round, clockwise stepped down on the radio. The interrupt is
-// the only writer
+// Encoder: both lines on both edges, two steps per detent. PTB8 goes in as A and PTB5 as B: the other way round,
+// clockwise stepped down on the radio. The BK4819 batch's knob rests where A == B: the table decoder, as on the other
+// HR_C7000 boards. The FD6818 batches' knob rests where A is low: quad_sample_b (hardware-db25d.md 3.3). The batch is
+// known once the radio init has found the RF chips, after init() and before the input task's first scan(), so the
+// first scan picks the decoder with interrupts off; after that the interrupt is the only writer
 #define ENC_STEPS	2
 static quad_dec_t enc;
 static int32_t enc_taken;
+static bool enc_rest_a0, enc_picked;
 
 static uint8_t drive_pin(uint8_t r)
 {
@@ -103,8 +107,26 @@ static void gpiob_isr(void)
 	uint32_t pending = hrc_gpio_pending(GPIOB_BASE);
 	hrc_gpio_ack(GPIOB_BASE, pending);
 	if (pending & (hrc_gpio_bit(PIN_ENC_A) | hrc_gpio_bit(PIN_ENC_B))) {
-		quad_sample(&enc, QUAD_AB(hrc_pin_read(PIN_ENC_B), hrc_pin_read(PIN_ENC_A)));
+		uint8_t ab = QUAD_AB(hrc_pin_read(PIN_ENC_B), hrc_pin_read(PIN_ENC_A));
+		if (enc_rest_a0) {
+			quad_sample_b(&enc, ab);
+		} else {
+			quad_sample(&enc, ab);
+		}
 	}
+}
+
+static void encoder_pick(void)
+{
+	enc_picked = true;
+	if (!db25d_main_is_fd6818()) {
+		return;
+	}
+	uint32_t psr = hrc_irq_save();
+	quad_init(&enc, ENC_STEPS, QUAD_REST_A0, QUAD_AB(hrc_pin_read(PIN_ENC_B), hrc_pin_read(PIN_ENC_A)));
+	enc_rest_a0 = true;
+	hrc_irq_restore(psr);
+	enc_taken = 0;
 }
 
 // The interrupt watch serves the bank from the scan if the interrupt is ever lost (hardware-db25d.md 3.3)
@@ -183,6 +205,9 @@ static void sample_mic_lines(void)
 // Called every 10 ms: a change is reported once two scans in a row agree
 static uint32_t scan(void)
 {
+	if (!enc_picked) {
+		encoder_pick();
+	}
 	hrc_gpio_watch_scan();
 	uint32_t raw = scan_matrix();
 	uint8_t mic = mic_bit(db25d_mic_key());
