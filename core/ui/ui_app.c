@@ -2282,6 +2282,23 @@ bool ui_app_key_while_dark(const input_event_t *ev)
 	return ev->action == ACT_PTT || ev->action == ACT_MONITOR || ev->action == ACT_EMERGENCY;
 }
 
+#define WAKE_QUIET_MS	100	// a key press or knob turn is over after this long without input
+static bool waking;		// the one going on lit a dark screen
+
+void ui_app_wake_pass(bool dark, uint32_t idle_ms)
+{
+	waking = (waking || dark) && idle_ms < WAKE_QUIET_MS;
+}
+
+bool ui_app_key_acts(const input_event_t *ev, bool dark)
+{
+	waking = (waking || dark) && !ui_app_key_while_dark(ev);
+#if CONFIG_BACKLIGHT_TEST
+	waking = waking && ui_app_backlight_hold() < 0;	// a key wakes the light, but not in the tests
+#endif
+	return !waking;
+}
+
 static bool emergency_key(const input_event_t *ev)
 {
 	if (ev->action != ACT_EMERGENCY || ev->gesture != GESTURE_LONG)

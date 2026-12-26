@@ -212,12 +212,9 @@ static void ui_task(void *arg)
 				ui_app_set_view(&view);	// the key acts on the view as it is now
 		}
 		if (got) {
-			bool was_off = backlight_now == 0;
-#if CONFIG_BACKLIGHT_TEST
-			was_off = was_off && ui_app_backlight_hold() < 0;	// a key wakes the light, but not in the tests
-#endif
+			bool acts = ui_app_key_acts(&ev, backlight_now == 0);
 			set_backlight(backlight_wake());
-			if (!was_off || ui_app_key_while_dark(&ev))
+			if (acts)
 				ui_app_key(&ev);
 			dirty = true;
 		}
@@ -236,6 +233,7 @@ static void ui_task(void *arg)
 			dirty = true;
 		if (ui_app_take_wake())
 			radio_active_ms = now;
+		ui_app_wake_pass(backlight_now == 0, input_idle_ms());
 		set_backlight(backlight_target(now));
 
 		if (dirty && have_fb && now - last_draw >= FRAME_MIN_MS && !gfx_held(now) &&

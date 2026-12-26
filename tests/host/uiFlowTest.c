@@ -2630,6 +2630,19 @@ static void dark_key_checks(void)
 			    cases[i].acts);
 			fails++;
 		}
+		// A quick tap's event comes while the screen is still dark, a longer press's when its light is already on. The
+		// press after it acts
+		bool tap = ui_app_key_acts(&ev, true);
+		ui_app_wake_pass(false, 1000);
+		ui_app_wake_pass(true, 0);
+		bool press = ui_app_key_acts(&ev, false);
+		ui_app_wake_pass(false, 1000);
+		bool next = ui_app_key_acts(&ev, false);
+		if (tap != cases[i].acts || press != cases[i].acts || !next) {
+			printf("FAIL dark key %zu: action %u tap %d press %d, want %d; next press %d, want 1\n", i, cases[i].action,
+			    tap, press, cases[i].acts, next);
+			fails++;
+		}
 	}
 }
 
